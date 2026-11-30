@@ -4,7 +4,7 @@ export type FilePatch = {
 };
 
 export function splitDiffByFile(diff: string): FilePatch[] {
-  const lines = diff.split("\n");       
+  const lines = diff.replaceAll("\r\n", "\n").split("\n");     
   const patches: FilePatch[] = [];
   let current: { filename: string; lines: string[] } | null = null;
 
