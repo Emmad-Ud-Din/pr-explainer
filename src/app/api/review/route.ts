@@ -1,9 +1,12 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { ReviewSchema } from "@/lib/review/schema";
+import { splitDiffByFile } from "@/lib/review/diff";
+import { shouldReviewFile } from "@/lib/diff-filter";
 
 const client = new Anthropic();
 
+const MAX_DIFF_CHARS=100_000;
 const SYSTEM_PROMPT = `You are a senior software engineer reviewing a pull request. Your job
 is to look for any bugs, security issues, unhandled errors and edge cases. You can ignore any
 style or formatting nitpicks, they are not necessary. For each risk, name the file, the line 
@@ -22,11 +25,33 @@ export async function POST(request: Request) {
 
     const diff = body.diff;
     if (typeof diff !== 'string') {
-        return Response.json({ error: "diff must be a string" }, { status: 400 });
+        return Response.json({ error: "Diff must be a string" }, { status: 400 });
     }
 
     if (diff.trim() === '') {
-        return Response.json({ error: 'paste a diff to review' }, { status: 400 });
+        return Response.json({ error: 'Paste a diff to review' }, { status: 400 });
+    }
+
+    const patches= splitDiffByFile(diff);
+    let diffToReview=diff;
+    let skippedFiles: string[]=[];
+
+    if(patches.length>0){
+        const kept= patches.filter((patch)=>shouldReviewFile(patch.filename));
+        skippedFiles=patches
+        .filter((patch)=>!shouldReviewFile(patch.filename))
+        .map((patch)=>patch.filename);
+        
+        if(kept.length===0){
+        return Response.json(
+            {error:"Every file in this diff was skipped (lockfiles, generated or binary files), so there is nothing to review."},
+        {status:422});
+    }
+    diffToReview=kept.map((patch)=>patch.patch).join("\n");
+    }
+
+    if(diffToReview.length>MAX_DIFF_CHARS){
+        return Response.json({error: `This diff is too large to review. Try a request less than ${MAX_DIFF_CHARS} characters `}, {status:413});
     }
 
     let response;
@@ -41,7 +66,7 @@ export async function POST(request: Request) {
             messages: [
                 {
                     role: 'user',
-                    content: ` Review this diff: \n\n${diff}`,
+                    content: ` Review this diff: \n\n${diffToReview}`,
                 },
             ],
         });
@@ -59,5 +84,5 @@ export async function POST(request: Request) {
         )
     }
 
-    return Response.json({ review, usage: response.usage });
+    return Response.json({ review, usage: response.usage, skippedFiles });
 }
