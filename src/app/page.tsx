@@ -1,3 +1,4 @@
+import Link from "next/link";
 const steps = [
   {
     title: "Open a pull request",
@@ -25,6 +26,9 @@ export default function Home() {
           An AI reviewer for GitHub pull requests. It explains what changed, flags likely bugs, and
           helps reviewers ask the right questions.
         </p>
+        <Link  href="/review" className="self-start rounded bg-black px-4 py-2 text-white" >
+        Try it out
+        </Link>
       </header>
 
       <ol className="grid gap-4 sm:grid-cols-3">
