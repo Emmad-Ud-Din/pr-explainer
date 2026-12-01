@@ -2,7 +2,7 @@ import {z} from 'zod';
 
 
 export const RiskSchema = z.object({
-    file:z.string().describe("Path of the file the risk is in, as written in the diff."),
+    file:z.string().nullable().describe("Path of the file the risk is in, as written in the diff or null if the diff does not show file names."),
     line: z.number().int().nullable().describe("Line number in the new file, or null if not tied to one"),
     severity: z.enum(["high", "medium", "low"]),
     title: z.string().describe("Short name for the problem, under 10 words"),

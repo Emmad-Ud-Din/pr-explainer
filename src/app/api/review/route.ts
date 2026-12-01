@@ -11,8 +11,9 @@ const SYSTEM_PROMPT = `You are a senior software engineer reviewing a pull reque
 is to look for any bugs, security issues, unhandled errors and edge cases. You can ignore any
 style or formatting nitpicks, they are not necessary. For each risk, name the file, the line 
 in the new version when possible, and the exact code involved. If there are no real problems,
-you should return an empty risks list, do not invent any issues. In a diff,lines
-starting with + were added, - were removed, and the rest are unchanged context.`
+you should return an empty risks list, do not invent any issues. In a diff,lines starting 
+with + were added, - were removed, and the rest are unchanged context. If the diff does not 
+show file names, set file to null instead of guessing.`
 
 export async function POST(request: Request) {
 
