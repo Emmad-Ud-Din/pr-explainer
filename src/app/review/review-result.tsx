@@ -6,6 +6,13 @@ const SEVERITY_COLOURS = {
     low: "bg-gray-100 text-gray-700"
 }
 
+function formatLocation(file:string|null, line:number|null):string|null{
+    if(file && line !== null) return `${file}:${line}`;
+    if(file) return file;
+    if(line!== null) return `Line ${line}`;
+    return null;
+}
+
 export function ReviewResult({ review }: { review: Review }) {
     return (
         <div className="flex flex-col gap-6">
@@ -27,9 +34,11 @@ export function ReviewResult({ review }: { review: Review }) {
                                     {risk.severity}
                                 </span>
                                 <h3 className="mt-2 font-semibold">{risk.title}</h3>
-                                <p className="font-mono text-sm text-gray-500">
-                                    {risk.file}{risk.line !== null && `:${risk.line}`}
-                                </p>
+                                {formatLocation(risk.file, risk.line) && (
+                                    <p className="font-mono text-sm text-gray-500">
+                                        {formatLocation(risk.file, risk.line)}
+                                    </p>
+                                )}
                                 <p className="mt-2">{risk.explanation}</p>
                             </li>
                         ))}

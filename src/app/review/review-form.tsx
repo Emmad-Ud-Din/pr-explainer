@@ -8,14 +8,16 @@ import type { Review } from "@/lib/review/schema";
 export function ReviewForm() {
     const [diff, setDiff] = useState("");
     const [loading, setLoading] = useState(false);
-    const [result, setResult] = useState<Review|null>(null);
+    const [result, setResult] = useState<Review | null>(null);
     const [error, setError] = useState<string | null>(null);
+    const [skippedFiles, setSkippedFiles] = useState<string[]>([]);
 
     async function handleSubmit(event: React.FormEvent) {
         event.preventDefault();
         setLoading(true);
         setResult(null);
         setError(null);
+        setSkippedFiles([]);
 
         try {
             const response = await fetch("/api/review", {
@@ -30,6 +32,8 @@ export function ReviewForm() {
                 return;
             }
             setResult(data.review);
+            setSkippedFiles(data.skippedFiles ?? []);
+
         } catch {
             setError("Could not get a review. Please try again");
         } finally {
@@ -54,9 +58,15 @@ export function ReviewForm() {
                 {loading ? "Reviewing…" : "Review diff"}
             </button>
 
-            {result !== null && 
-                 <ReviewResult review={result} />
+            {result !== null &&
+                <ReviewResult review={result} />
             }
+            {skippedFiles.length > 0 && (
+                <p className="text-sm text-gray-500">
+                    Skipped (not reviewed) : {skippedFiles.join(", ")}
+                </p>
+            )}
+
             {error && (
                 <p className="rounded border border-red-300 bg-red-50 p-3 text-red-800">{error}</p>
             )}
