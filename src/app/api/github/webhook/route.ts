@@ -1,3 +1,4 @@
+import { fetchPullRequestDiff } from "@/lib/github/app";
 import {verifySignature} from "@/lib/github/verify-signature";
 
 const ACTIONS_TO_REVIEW= ["opened", "reopened", "synchronize"];
@@ -31,8 +32,21 @@ export async function POST (request:Request){
         return Response.json({message:`Ignored action: ${body.action}`});
     }
 
+    const installationId=body.installation.id;
+    const owner= body.repository.owner.login;
+    const repo = body.repository.name;
+    const pullNumber=body.number;
+
+    let diff;
+
+    try{
+        diff= await fetchPullRequestDiff(installationId,owner,repo,pullNumber);
+    }catch (error){
+        console.error(`Could not fetch diff for PR# ${pullNumber} in ${owner}/${repo}`, error);
+        return Response.json({error:"Could not fetch the pull request diff"}, {status:502});
+    }
     console.info(
-        `Pull request #${body.number} in ${body.repository.full_name} needs a review (${body.action})`,
+        `Fetched diff for PR #${pullNumber} in ${owner}/${repo}: ${diff.length} characters`
     );
 
     return Response.json({message:"Review queued"}, {status:202});
