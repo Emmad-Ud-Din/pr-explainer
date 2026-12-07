@@ -28,3 +28,21 @@ export async function fetchPullRequestDiff(
 
     return data as unknown as string;
 }
+
+export async function postComment(
+    installationId:number,
+    owner:string,
+    repo:string,
+    pullNumber:number,
+    body:string,
+):Promise<void>{
+    const octokit= await getApp().getInstallationOctokit(installationId);
+
+    await octokit.request("POST /repos/{owner}/{repo}/issues/{issue_number}/comments", {
+        owner,
+        repo, 
+        issue_number:pullNumber,
+        body,
+    });
+
+}

@@ -1,4 +1,5 @@
 import type { Review } from "@/lib/review/schema";
+import { formatLocation } from "@/lib/review/format";
 
 const SEVERITY_COLOURS = {
     high: "bg-red-100 text-red-800",
@@ -6,12 +7,6 @@ const SEVERITY_COLOURS = {
     low: "bg-gray-100 text-gray-700"
 }
 
-function formatLocation(file:string|null, line:number|null):string|null{
-    if(file && line !== null) return `${file}:${line}`;
-    if(file) return file;
-    if(line!== null) return `Line ${line}`;
-    return null;
-}
 
 export function ReviewResult({ review }: { review: Review }) {
     return (

@@ -16,3 +16,4 @@ export const ReviewSchema = z.object({
 });
 
 export type Review = z.infer<typeof ReviewSchema>;
+export type Severity = z.infer<typeof RiskSchema>["severity"];
