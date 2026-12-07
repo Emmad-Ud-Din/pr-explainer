@@ -1,6 +1,10 @@
-import { fetchPullRequestDiff } from "@/lib/github/app";
+import { fetchPullRequestDiff, postComment } from "@/lib/github/app";
 import {verifySignature} from "@/lib/github/verify-signature";
+import {after} from 'next/server';
+import { reviewDiff } from "@/lib/review/review-diff";
+import { formatReviewComment } from "@/lib/review/format";
 
+export const maxDuration=300;
 const ACTIONS_TO_REVIEW= ["opened", "reopened", "synchronize"];
 
 export async function POST (request:Request){
@@ -37,17 +41,19 @@ export async function POST (request:Request){
     const repo = body.repository.name;
     const pullNumber=body.number;
 
-    let diff;
+    after(async()=>{
+        try{
+            const diff= await fetchPullRequestDiff(installationId,owner, repo, pullNumber);
+            const outcome= await reviewDiff(diff);
 
-    try{
-        diff= await fetchPullRequestDiff(installationId,owner,repo,pullNumber);
-    }catch (error){
-        console.error(`Could not fetch diff for PR# ${pullNumber} in ${owner}/${repo}`, error);
-        return Response.json({error:"Could not fetch the pull request diff"}, {status:502});
-    }
-    console.info(
-        `Fetched diff for PR #${pullNumber} in ${owner}/${repo}: ${diff.length} characters`
-    );
+            const comment=outcome.ok ? formatReviewComment(outcome.review, outcome.skippedFiles) : `## 🤖 PR Explainer review\n\nCould not review this pull request: ${outcome.error}`;
+
+            await postComment(installationId, owner, repo, pullNumber, comment);
+            console.info(`Posted review on PR #${pullNumber} in ${owner}/${repo}`);
+        }catch(error){
+            console.error(`Review failed for PR #${pullNumber} in ${owner}/${repo}`, error);
+        }
+    });
 
     return Response.json({message:"Review queued"}, {status:202});
 }
