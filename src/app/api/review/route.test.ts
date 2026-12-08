@@ -49,6 +49,14 @@ describe("POST /api/review", ()=>{
         expect(parse).not.toHaveBeenCalled();
     });
 
+    it("explains how large the diff is and what the limit is", async () => {
+        const response = await post({ diff: "x".repeat(100_001) });
+        const body = await response.json();
+
+        expect(body.error).toContain("100,001");
+        expect(body.error).toContain("100,000");
+    });
+
     it("returns 422 and does not call Claude when every file is skipped", async()=>{
         const response= await post({
             diff: "diff --git a/package-lock.json b/package-lock.json\n+{}",
