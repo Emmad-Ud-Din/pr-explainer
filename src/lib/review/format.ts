@@ -51,3 +51,14 @@ export function formatReviewComment(review: Review, skippedFiles: string[]): str
 
     return lines.join("\n")
 }
+
+// Writes the hidden marker that records which commit a comment reviewed
+export function reviewMarker(sha: string): string {
+    return `<!-- pr-explainer sha=${sha} -->`;
+}
+
+// Reads the reviewed commit back out of a comment, or null if the comment has no marker
+export function readReviewedSha(commentBody: string): string | null {
+    const match = commentBody.match(/<!-- pr-explainer sha=([0-9a-f]+) -->/);
+    return match ? match[1] : null;
+}
