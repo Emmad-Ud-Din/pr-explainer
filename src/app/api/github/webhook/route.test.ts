@@ -133,6 +133,7 @@ describe("POST /api/github/webhook", () => {
         fetchPullRequestDiff.mockResolvedValue(DIFF);
         reviewDiff.mockResolvedValue({
             ok: true,
+            costUsd: 0.0286,
             review: { summary: "Adds a variable.", risks: [], questions: [] },
             usage: {},
             skippedFiles: [],
@@ -155,6 +156,7 @@ describe("POST /api/github/webhook", () => {
         expect([installationId, owner, repo, pullNumber]).toEqual([42, "Emmad-Ud-Din", "pr-explainer-playground", 7]);
         expect(commentText).toContain("## 🤖 PR Explainer review");
         expect(commentText).toContain("### Summary\nAdds a variable.");
+        expect(commentText).toContain("Review cost: $0.029");
     });
 
     it("posts an explanation when the review cannot be done", async () => {
@@ -189,6 +191,7 @@ describe("POST /api/github/webhook", () => {
         fetchPullRequestDiff.mockResolvedValue(DIFF);
         reviewDiff.mockResolvedValue({
             ok: true,
+            costUsd: 0.0286,
             review: { summary: "Adds a variable.", risks: [], questions: [] },
             usage: {},
             skippedFiles: [],
@@ -222,6 +225,7 @@ describe("POST /api/github/webhook", () => {
         fetchPullRequestDiff.mockResolvedValue(DIFF);
         reviewDiff.mockResolvedValue({
             ok: true,
+            costUsd: 0.0286,
             review: { summary: "Adds a variable.", risks: [], questions: [] },
             usage: {},
             skippedFiles: [],

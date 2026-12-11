@@ -1,4 +1,5 @@
 import type { Review, Severity } from "./schema";
+import { formatUsd } from "./cost";
 
 export function formatLocation(file: string | null, line: number | null): string | null {
     if (file && line !== null) return `${file}:${line}`;
@@ -13,7 +14,7 @@ const SEVERITY_ICONS: Record<Severity, string> = {
     low: "⚪",
 };
 
-export function formatReviewComment(review: Review, skippedFiles: string[]): string {
+export function formatReviewComment(review: Review, skippedFiles: string[], costUsd:number): string {
     const lines: string[] = [];
 
     lines.push("## 🤖 PR Explainer review");
@@ -48,6 +49,9 @@ export function formatReviewComment(review: Review, skippedFiles: string[]): str
         lines.push("");
         lines.push(`_Skipped (not reviewed): ${skippedFiles.join(", ")}_`)
     }
+
+    lines.push("");
+    lines.push(`<sub>Review cost: ${formatUsd(costUsd)}</sub>`);
 
     return lines.join("\n")
 }

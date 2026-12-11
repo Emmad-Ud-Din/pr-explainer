@@ -11,55 +11,69 @@ const REVIEW: Review = {
     questions: ["Is an empty array valid?"],
 };
 
+const COST = 0.0286;
+
 describe("formatReviewComment", () => {
+    it("shows the review cost in small text", () => {
+        const comment = formatReviewComment(REVIEW, [], COST);
+
+        expect(comment).toContain("<sub>Review cost: $0.029</sub>");
+    });
+
+    it("puts the cost at the very end of the comment", () => {
+        const comment = formatReviewComment(REVIEW, ["package-lock.json"], COST);
+
+        expect(comment.endsWith("<sub>Review cost: $0.029</sub>")).toBe(true);
+    });
+
     it("starts with the review heading", () => {
-        const comment = formatReviewComment(REVIEW, []);
+        const comment = formatReviewComment(REVIEW, [], COST);
         expect(comment.startsWith("## 🤖 PR Explainer review\n")).toBe(true);
     });
 
     it("includes the summary", () => {
-        const comment = formatReviewComment(REVIEW, []);
+        const comment = formatReviewComment(REVIEW, [], COST);
         expect(comment).toContain("### Summary\nAdds a sum function.");
     });
 
     it("shows each risk with its icon, severity, title and location", () => {
-        const comment = formatReviewComment(REVIEW, []);
+        const comment = formatReviewComment(REVIEW, [], COST);
         expect(comment).toContain("### Risks (2)");
         expect(comment).toContain("- 🔴 **HIGH: Off-by-one in loop** in `sum.ts:3`\n");
     });
 
     it("indents the explanation under its risk", () => {
-        const comment = formatReviewComment(REVIEW, []);
+        const comment = formatReviewComment(REVIEW, [], COST);
         expect(comment).toContain("in `sum.ts:3`\n  <= reads past the end.");
     });
 
     it("leaves out the location when there is none", () => {
-        const comment = formatReviewComment(REVIEW, []);
+        const comment = formatReviewComment(REVIEW, [], COST);
         expect(comment).toContain("- ⚪ **LOW: No input check**\n");
     });
 
     it("says no issues were found when there are no risks", () => {
-        const comment = formatReviewComment({ ...REVIEW, risks: [] }, []);
+        const comment = formatReviewComment({ ...REVIEW, risks: [] }, [], COST);
         expect(comment).toContain("### Risks (0)\nNo likely bugs or security issues found.");
     });
 
     it("lists the questions for the author", () => {
-        const comment = formatReviewComment(REVIEW, []);
+        const comment = formatReviewComment(REVIEW, [], COST);
         expect(comment).toContain("### Questions for the author (1)\n- Is an empty array valid?");
     });
 
     it("says there are no questions when the list is empty", () => {
-        const comment = formatReviewComment({ ...REVIEW, questions: [] }, []);
+        const comment = formatReviewComment({ ...REVIEW, questions: [] }, [], COST);
         expect(comment).toContain("No questions for the author");
     });
 
     it("lists skipped files", () => {
-        const comment = formatReviewComment(REVIEW, ["package-lock.json", "yarn.lock"]);
+        const comment = formatReviewComment(REVIEW, ["package-lock.json", "yarn.lock"], COST);
         expect(comment).toContain("_Skipped (not reviewed): package-lock.json, yarn.lock_");
     });
 
     it("has no skipped line when nothing was skipped", () => {
-        const comment = formatReviewComment(REVIEW, []);
+        const comment = formatReviewComment(REVIEW, [], COST);
         expect(comment).not.toContain("Skipped");
     });
 });
