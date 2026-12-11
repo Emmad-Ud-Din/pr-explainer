@@ -2,14 +2,16 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createHmac } from "node:crypto";
 
 // Fakes for everything the route calls, plus a list to hold after() work
-const { fetchPullRequestDiff, postComment, reviewDiff, pending } = vi.hoisted(() => ({
+const { fetchPullRequestDiff, postComment, findReviewComment, updateComment, reviewDiff, pending } = vi.hoisted(() => ({
     fetchPullRequestDiff: vi.fn(),
     postComment: vi.fn(),
+    findReviewComment: vi.fn(),
+    updateComment: vi.fn(),
     reviewDiff: vi.fn(),
     pending: [] as Array<() => Promise<unknown>>,
 }));
 
-vi.mock("@/lib/github/app", () => ({ fetchPullRequestDiff, postComment }));
+vi.mock("@/lib/github/app", () => ({ fetchPullRequestDiff, postComment, findReviewComment, updateComment }));
 vi.mock("@/lib/review/review-diff", () => ({ reviewDiff }));
 vi.mock("next/server", () => ({
     after: (fn: () => Promise<unknown>) => { pending.push(fn); },   // store, don't run
@@ -45,6 +47,7 @@ const PR_OPENED = {
     number: 7,
     installation: { id: 42 },
     repository: { name: "pr-explainer-playground", owner: { login: "Emmad-Ud-Din" } },
+    pull_request: { head: { sha: "abc1234" } },
 };
 
 const DIFF = "diff --git a/sum.js b/sum.js\n+let x = 1;";
@@ -55,6 +58,9 @@ beforeEach(() => {
     fetchPullRequestDiff.mockReset();
     postComment.mockReset();
     reviewDiff.mockReset();
+    findReviewComment.mockReset();
+    updateComment.mockReset();
+    findReviewComment.mockResolvedValue(null);   // default: no review comment on the PR yet
 });
 
 afterEach(() => {
@@ -174,5 +180,58 @@ describe("POST /api/github/webhook", () => {
         expect(postComment).not.toHaveBeenCalled();
         expect(errorLog).toHaveBeenCalled();
         expect(String(errorLog.mock.calls[0][0])).toContain("Review failed for PR #7");
+    });
+
+    it("posts a new comment with the marker when there is no review yet", async () => {
+        fetchPullRequestDiff.mockResolvedValue(DIFF);
+        reviewDiff.mockResolvedValue({
+            ok: true,
+            review: { summary: "Adds a variable.", risks: [], questions: [] },
+            usage: {},
+            skippedFiles: [],
+        });
+
+        await deliver("pull_request", PR_OPENED);
+        await runBackgroundWork();
+
+        expect(findReviewComment).toHaveBeenCalledWith(42, "Emmad-Ud-Din", "pr-explainer-playground", 7);
+        expect(postComment).toHaveBeenCalledTimes(1);
+        expect(postComment.mock.calls[0][4]).toContain("<!-- pr-explainer sha=abc1234 -->");
+        expect(updateComment).not.toHaveBeenCalled();
+    });
+
+    it("skips the review when this commit was already reviewed", async () => {
+        findReviewComment.mockResolvedValue({ id: 99, reviewedSha: "abc1234" });
+
+        const response = await deliver("pull_request", PR_OPENED);
+        expect(response.status).toBe(202);
+
+        await runBackgroundWork();
+
+        expect(fetchPullRequestDiff).not.toHaveBeenCalled();
+        expect(reviewDiff).not.toHaveBeenCalled();
+        expect(postComment).not.toHaveBeenCalled();
+        expect(updateComment).not.toHaveBeenCalled();
+    });
+
+    it("updates the existing comment when there are new commits", async () => {
+        findReviewComment.mockResolvedValue({ id: 99, reviewedSha: "old0000" });
+        fetchPullRequestDiff.mockResolvedValue(DIFF);
+        reviewDiff.mockResolvedValue({
+            ok: true,
+            review: { summary: "Adds a variable.", risks: [], questions: [] },
+            usage: {},
+            skippedFiles: [],
+        });
+
+        await deliver("pull_request", { ...PR_OPENED, action: "synchronize" });
+        await runBackgroundWork();
+
+        expect(updateComment).toHaveBeenCalledTimes(1);
+        const [installationId, owner, repo, commentId, commentText] = updateComment.mock.calls[0];
+        expect([installationId, owner, repo, commentId]).toEqual([42, "Emmad-Ud-Din", "pr-explainer-playground", 99]);
+        expect(commentText).toContain("<!-- pr-explainer sha=abc1234 -->");
+        expect(commentText).not.toContain("old0000");
+        expect(postComment).not.toHaveBeenCalled();
     });
 });
