@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { formatLocation, formatReviewComment } from "./format";
+import { formatLocation, formatReviewComment, readReviewedSha, reviewMarker } from "./format";
 import type { Review } from "./schema";
 
 const REVIEW: Review = {
@@ -79,5 +79,29 @@ describe("formatLocation", () => {
 
     it("returns null when there is neither", () => {
         expect(formatLocation(null, null)).toBeNull();
+    });
+});
+
+describe("review marker", () => {
+    it("writes a marker containing the SHA", () => {
+        expect(reviewMarker("abc123")).toBe("<!-- pr-explainer sha=abc123 -->");
+    });
+
+    it("reads the SHA back from a comment", () => {
+        const comment = "## 🤖 PR Explainer review\n\nSome review text.\n\n" + reviewMarker("abc123");
+        expect(readReviewedSha(comment)).toBe("abc123");
+    });
+
+    it("reads a full 40-character SHA", () => {
+        const sha = "a3f9c21e4b5d6f708192a3b4c5d6e7f809a1b2c3";
+        expect(readReviewedSha(reviewMarker(sha))).toBe(sha);
+    });
+
+    it("returns null when there is no marker", () => {
+        expect(readReviewedSha("Looks good to me!")).toBeNull();
+    });
+
+    it("ignores a marker with an invalid SHA", () => {
+        expect(readReviewedSha("<!-- pr-explainer sha=not-a-sha -->")).toBeNull();
     });
 });
