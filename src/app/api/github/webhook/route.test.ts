@@ -2,16 +2,17 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createHmac } from "node:crypto";
 
 // Fakes for everything the route calls, plus a list to hold after() work
-const { fetchPullRequestDiff, postComment, findReviewComment, updateComment, reviewDiff, pending } = vi.hoisted(() => ({
+const { fetchPullRequestDiff, postComment, findReviewComment, updateComment, reviewDiff, getPullRequestHeadSha, pending } = vi.hoisted(() => ({
     fetchPullRequestDiff: vi.fn(),
     postComment: vi.fn(),
     findReviewComment: vi.fn(),
     updateComment: vi.fn(),
     reviewDiff: vi.fn(),
+    getPullRequestHeadSha: vi.fn(),
     pending: [] as Array<() => Promise<unknown>>,
 }));
 
-vi.mock("@/lib/github/app", () => ({ fetchPullRequestDiff, postComment, findReviewComment, updateComment }));
+vi.mock("@/lib/github/app", () => ({ fetchPullRequestDiff, postComment, findReviewComment, updateComment, getPullRequestHeadSha }));
 vi.mock("@/lib/review/review-diff", () => ({ reviewDiff }));
 vi.mock("next/server", () => ({
     after: (fn: () => Promise<unknown>) => { pending.push(fn); },   // store, don't run
@@ -60,7 +61,9 @@ beforeEach(() => {
     reviewDiff.mockReset();
     findReviewComment.mockReset();
     updateComment.mockReset();
-    findReviewComment.mockResolvedValue(null);   // default: no review comment on the PR yet
+    getPullRequestHeadSha.mockReset();
+    findReviewComment.mockResolvedValue(null);           // default: no review comment on the PR yet
+    getPullRequestHeadSha.mockResolvedValue("abc1234");  // default: the PR's current latest commit
 });
 
 afterEach(() => {
@@ -233,5 +236,20 @@ describe("POST /api/github/webhook", () => {
         expect(commentText).toContain("<!-- pr-explainer sha=abc1234 -->");
         expect(commentText).not.toContain("old0000");
         expect(postComment).not.toHaveBeenCalled();
+    });
+
+    it("skips a stale redelivered event when the current commit was already reviewed", async()=>{
+        //event is old: it carries the first commit's SHA...
+        const staleEvent={...PR_OPENED, pull_request: {head:{sha:"old0000"}}};
+        //...but the PR has moved, and the latest commit was already reviewed
+        getPullRequestHeadSha.mockResolvedValue("abc1234");
+        findReviewComment.mockResolvedValue({id:99, reviewedSha:"abc1234"});
+
+        await deliver("pull_request", staleEvent);
+        await runBackgroundWork();
+
+        expect(reviewDiff).not.toHaveBeenCalled();
+        expect(postComment).not.toHaveBeenCalled();
+        expect(updateComment).not.toHaveBeenCalled();
     });
 });
