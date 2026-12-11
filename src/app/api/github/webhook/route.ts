@@ -1,4 +1,4 @@
-import { fetchPullRequestDiff, postComment, findReviewComment, updateComment } from "@/lib/github/app";
+import { fetchPullRequestDiff, postComment, findReviewComment, updateComment, getPullRequestHeadSha } from "@/lib/github/app";
 import { verifySignature } from "@/lib/github/verify-signature";
 import { after } from 'next/server';
 import { reviewDiff } from "@/lib/review/review-diff";
@@ -43,10 +43,11 @@ export async function POST(request: Request) {
     const owner = body.repository.owner.login;
     const repo = body.repository.name;
     const pullNumber = body.number;
-    const headSha = body.pull_request.head.sha;
+  
 
     after(async () => {
         try {
+            const headSha=await getPullRequestHeadSha(installationId,owner,repo,pullNumber);
             const existing = await findReviewComment(installationId, owner, repo, pullNumber);
 
             //same commit, already reviewed, nothing to do

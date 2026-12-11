@@ -105,3 +105,21 @@ export async function updateComment(
         body,
     });
 }
+
+export async function getPullRequestHeadSha(
+    installationId:number,
+    owner:string,
+    repo:string,
+    pullNumber:number,
+): Promise<string>{
+
+    const octokit = await getApp().getInstallationOctokit(installationId);
+
+    const {data} = await octokit.request("GET /repos/{owner}/{repo}/pulls/{pull_number}",{
+        owner, 
+        repo,
+        pull_number: pullNumber,
+    });
+
+    return data.head.sha;
+}
