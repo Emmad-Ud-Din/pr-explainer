@@ -60,7 +60,7 @@ export async function POST(request: Request) {
             const diff = await fetchPullRequestDiff(installationId, owner, repo, pullNumber);
             const outcome = await reviewDiff(diff);
 
-            const reviewText = outcome.ok ? formatReviewComment(outcome.review, outcome.skippedFiles) : `## 🤖 PR Explainer review\n\nCould not review this pull request: ${outcome.error}`;
+            const reviewText = outcome.ok ? formatReviewComment(outcome.review, outcome.skippedFiles, outcome.costUsd) : `## 🤖 PR Explainer review\n\nCould not review this pull request: ${outcome.error}`;
 
             const comment = reviewText + "\n\n" + reviewMarker(headSha);
 
