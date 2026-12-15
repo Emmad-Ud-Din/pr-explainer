@@ -1,6 +1,7 @@
 import { inngest } from "./client";
 import { getPullRequestHeadSha, findReviewComment, fetchPullRequestDiff, postComment, updateComment } from "@/lib/github/app";
-import { reviewDiff } from "@/lib/review/review-diff";
+import { prepareDiff, reviewChunk } from "@/lib/review/review-diff";
+import { mergeReviews } from "@/lib/review/merge";
 import { formatReviewComment, reviewMarker } from "@/lib/review/format";
 
 //what the webhook sends in an event
@@ -27,7 +28,7 @@ export const reviewPullRequest = inngest.createFunction({
             findReviewComment(installationId, owner, repo, pullNumber)
         );
 
-        //same commmit already reviewed
+        //same commit already reviewed
         if (existing?.reviewedSha === headSha) {
             return "skipped";
         }
@@ -36,18 +37,32 @@ export const reviewPullRequest = inngest.createFunction({
             fetchPullRequestDiff(installationId, owner, repo, pullNumber),
         );
 
-        const reviewText = await step.run("review-diff", async () => {
-            const outcome = await reviewDiff(diff);
+       //splitting is quick and always gives the same result, so it does not need a step
 
-            // Claude unreachable or bad answer: throw, so Inngest retries this step
-            if (!outcome.ok && outcome.status ===502) {
-                throw new Error(outcome.error);
-            }
+       const prepared=prepareDiff(diff);
 
-            return outcome.ok
-                ? formatReviewComment(outcome.review, outcome.skippedFiles, outcome.costUsd)
-                : `## 🤖 PR Explainer review\n\nCould not review this pull request: ${outcome.error}`;
-        });
+       let reviewText:string;
+       if(!prepared.ok){
+        //too large, empty, or only generated files: explain instead of reviewing
+        reviewText= `## 🤖 PR Explainer review\n\nCould not review this pull request: ${prepared.error}`;
+       }else{
+        //one step per chunk, all run in parallel; a failed chunk is retried on its own
+        const parts= await Promise.all(
+            prepared.chunks.map((chunk,index)=>
+            step.run(`review-part-${index + 1}`, async()=>{
+                const outcome=await reviewChunk(chunk);
+                //claude unreachable or bad answer: throw, so Inngest retries this chunk
+                if (!outcome.ok){
+                    throw new Error(outcome.error);
+                }
+                return outcome;
+            }),
+        ),
+        );
+        const review = mergeReviews(parts.map((part)=>part.review));
+        const costUsd= parts.reduce((total,part)=>total+part.costUsd,0);
+        reviewText=formatReviewComment(review,prepared.skippedFiles, costUsd);
+       }
 
         const comment = reviewText + "\n\n" + reviewMarker(headSha);
 
