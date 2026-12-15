@@ -22,7 +22,7 @@ export async function POST(request: Request) {
 
     return Response.json({
         review: outcome.review,
-        usage: outcome.usage,
+        costUsd: outcome.costUsd,
         skippedFiles: outcome.skippedFiles,
     });
 }
