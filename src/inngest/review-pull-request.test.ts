@@ -60,7 +60,7 @@ describe("reviewPullRequest (Inngest function)", () => {
 
         expect(result).toBe("posted");
         expect(fetchPullRequestDiff).toHaveBeenCalledWith(42, "Emmad-Ud-Din", "pr-explainer-playground", 7);
-        expect(reviewChunk).toHaveBeenCalledWith(DIFF);
+        expect(reviewChunk).toHaveBeenCalledWith(DIFF, 1, 1);
         expect(postComment).toHaveBeenCalledTimes(1);
 
         const [installationId, owner, repo, pullNumber, commentText] = postComment.mock.calls[0];
@@ -131,6 +131,9 @@ describe("reviewPullRequest (Inngest function)", () => {
 
         expect(result).toBe("posted");
         expect(reviewChunk).toHaveBeenCalledTimes(2);
+        // Each chunk is told which part it is
+        expect(reviewChunk).toHaveBeenCalledWith(expect.stringContaining("f1.js"), 1, 2);
+        expect(reviewChunk).toHaveBeenCalledWith(expect.stringContaining("f2.js"), 2, 2);
         // Each chunk runs in its own step, numbered like the parts in the comment
         expect(ctx.step.run).toHaveBeenCalledWith("review-part-1", expect.any(Function));
         expect(ctx.step.run).toHaveBeenCalledWith("review-part-2", expect.any(Function));
