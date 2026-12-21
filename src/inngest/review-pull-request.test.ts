@@ -2,14 +2,14 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { InngestTestEngine } from "@inngest/test";
 
 // Fakes for everything the function calls (no real GitHub or Claude)
-const { getPullRequestHeadSha, findReviewComment, fetchPullRequestDiff, postComment, updateComment, reviewDiff } =
+const { getPullRequestHeadSha, findReviewComment, fetchPullRequestDiff, postComment, updateComment, reviewChunk } =
     vi.hoisted(() => ({
         getPullRequestHeadSha: vi.fn(),
         findReviewComment: vi.fn(),
         fetchPullRequestDiff: vi.fn(),
         postComment: vi.fn(),
         updateComment: vi.fn(),
-        reviewDiff: vi.fn(),
+        reviewChunk: vi.fn(),
     }));
 
 vi.mock("@/lib/github/app", () => ({
@@ -19,7 +19,11 @@ vi.mock("@/lib/github/app", () => ({
     postComment,
     updateComment,
 }));
-vi.mock("@/lib/review/review-diff", () => ({ reviewDiff }));
+// Only the Claude call is faked; the real prepareDiff splits the diff into chunks
+vi.mock("@/lib/review/review-diff", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/review/review-diff")>()),
+    reviewChunk,
+}));
 
 import { reviewPullRequest } from "./review-pull-request";
 
@@ -34,9 +38,7 @@ const DIFF = "diff --git a/sum.js b/sum.js\n+let x = 1;";
 const GOOD_REVIEW = {
     ok: true,
     review: { summary: "Adds a variable.", risks: [], questions: [] },
-    usage: {},
     costUsd: 0.0286,
-    skippedFiles: [],
 };
 
 // A fresh test engine for every run, so no saved step results leak between tests
@@ -49,7 +51,7 @@ beforeEach(() => {
     getPullRequestHeadSha.mockResolvedValue("abc1234"); // the PR's current latest commit
     findReviewComment.mockResolvedValue(null);          // no review comment yet
     fetchPullRequestDiff.mockResolvedValue(DIFF);
-    reviewDiff.mockResolvedValue(GOOD_REVIEW);
+    reviewChunk.mockResolvedValue(GOOD_REVIEW);
 });
 
 describe("reviewPullRequest (Inngest function)", () => {
@@ -58,7 +60,7 @@ describe("reviewPullRequest (Inngest function)", () => {
 
         expect(result).toBe("posted");
         expect(fetchPullRequestDiff).toHaveBeenCalledWith(42, "Emmad-Ud-Din", "pr-explainer-playground", 7);
-        expect(reviewDiff).toHaveBeenCalledWith(DIFF);
+        expect(reviewChunk).toHaveBeenCalledWith(DIFF);
         expect(postComment).toHaveBeenCalledTimes(1);
 
         const [installationId, owner, repo, pullNumber, commentText] = postComment.mock.calls[0];
@@ -76,7 +78,7 @@ describe("reviewPullRequest (Inngest function)", () => {
 
         expect(result).toBe("skipped");
         expect(fetchPullRequestDiff).not.toHaveBeenCalled();
-        expect(reviewDiff).not.toHaveBeenCalled();
+        expect(reviewChunk).not.toHaveBeenCalled();
         expect(postComment).not.toHaveBeenCalled();
         expect(updateComment).not.toHaveBeenCalled();
     });
@@ -95,8 +97,8 @@ describe("reviewPullRequest (Inngest function)", () => {
         expect(postComment).not.toHaveBeenCalled();
     });
 
-    it("fails the step when Claude is unreachable, so Inngest retries it", async () => {
-        reviewDiff.mockResolvedValue({ ok: false, status: 502, error: "Could not reach the AI service." });
+    it("fails the chunk's step when Claude is unreachable, so Inngest retries it", async () => {
+        reviewChunk.mockResolvedValue({ ok: false, status: 502, error: "Could not reach the AI service." });
 
         const { error } = await runFunction();
 
@@ -105,15 +107,36 @@ describe("reviewPullRequest (Inngest function)", () => {
         expect(updateComment).not.toHaveBeenCalled();
     });
 
-    it("posts an explanation without retrying when the diff is too large", async () => {
-        reviewDiff.mockResolvedValue({ ok: false, status: 413, error: "This diff is too large to review." });
+    it("posts an explanation without calling Claude when the diff is too large", async () => {
+        // 4 files of 100,000 characters each: more than 3 chunks
+        const huge = [1, 2, 3, 4].map((n) => `diff --git a/f${n}.js b/f${n}.js\n+${"x".repeat(99_000)}`).join("\n");
+        fetchPullRequestDiff.mockResolvedValue(huge);
 
         const { result, error } = await runFunction();
 
         expect(error).toBeUndefined();
         expect(result).toBe("posted");
-        expect(postComment.mock.calls[0][4]).toContain(
-            "Could not review this pull request: This diff is too large to review.",
-        );
+        expect(reviewChunk).not.toHaveBeenCalled();
+        expect(postComment.mock.calls[0][4]).toContain("Could not review this pull request: This diff is too large");
+    });
+
+    it("reviews each chunk separately and merges them into one comment", async () => {
+        const twoChunks = [1, 2].map((n) => `diff --git a/f${n}.js b/f${n}.js\n+${"x".repeat(60_000)}`).join("\n");
+        fetchPullRequestDiff.mockResolvedValue(twoChunks);
+        reviewChunk
+            .mockResolvedValueOnce({ ok: true, review: { summary: "First part.", risks: [], questions: [] }, costUsd: 0.01 })
+            .mockResolvedValueOnce({ ok: true, review: { summary: "Second part.", risks: [], questions: [] }, costUsd: 0.02 });
+
+        const { result, ctx } = await runFunction();
+
+        expect(result).toBe("posted");
+        expect(reviewChunk).toHaveBeenCalledTimes(2);
+        // Each chunk runs in its own step, numbered like the parts in the comment
+        expect(ctx.step.run).toHaveBeenCalledWith("review-part-1", expect.any(Function));
+        expect(ctx.step.run).toHaveBeenCalledWith("review-part-2", expect.any(Function));
+        const commentText = postComment.mock.calls[0][4];
+        expect(commentText).toContain("**Part 1:** First part.");
+        expect(commentText).toContain("**Part 2:** Second part.");
+        expect(commentText).toContain("Review cost: $0.030");
     });
 });
