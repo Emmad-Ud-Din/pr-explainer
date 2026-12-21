@@ -79,8 +79,19 @@ function tooLarge(size: number, limitChars: number): Failure {
     };
 }
 
+//tells claude where this chunk sits, so it does not ask about code in the other parts
+export function partNote(part:number, totalParts:number):string{
+    //only one part: the diff is complete, no note needed
+    if(totalParts===1){
+        return "";
+    }
+    return `This is part ${part} of ${totalParts} of a larger pull request. The other parts are reviewed separately. `+
+    "Review only the code shown here. Do not report or ask about code that is cut off or not shown, "+
+    "such as the start or end of a file.\n\n";
+}
+
 // Sends one chunk to Claude
-export async function reviewChunk(chunk: string): Promise<ChunkOutcome> {
+export async function reviewChunk(chunk: string, part=1, totalParts=1): Promise<ChunkOutcome> {
     let response;
     try {
         response = await client.messages.parse({
@@ -93,7 +104,7 @@ export async function reviewChunk(chunk: string): Promise<ChunkOutcome> {
             messages: [
                 {
                     role: "user",
-                    content: `Review this diff: \n\n${chunk}`
+                    content: `${partNote(part,totalParts)}Review this diff: \n\n${chunk}`
                 },
             ],
         });
@@ -122,7 +133,7 @@ export async function reviewDiff(diff: string): Promise<ReviewOutcome> {
         return prepared;
     }
 
-    const parts = await Promise.all(prepared.chunks.map((chunk) => reviewChunk(chunk)));
+    const parts = await Promise.all(prepared.chunks.map((chunk, index) => reviewChunk(chunk, index + 1, prepared.chunks.length)));
 
     const failed = parts.find((part) => !part.ok);
     if (failed && !failed.ok) {

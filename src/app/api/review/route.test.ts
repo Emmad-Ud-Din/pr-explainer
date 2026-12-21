@@ -88,6 +88,27 @@ describe("POST /api/review", ()=>{
         expect(sentText).not.toContain("package-lock.json");
     });
 
+    it("tells Claude which part each chunk is when a diff is split", async () => {
+        parse.mockResolvedValue({ parsed_output: FAKE_REVIEW, usage: { input_tokens: 0, output_tokens: 0 } });
+        const twoChunks = [1, 2].map((n) => `diff --git a/f${n}.js b/f${n}.js\n+${"x".repeat(60_000)}`).join("\n");
+
+        const response = await post({ diff: twoChunks });
+
+        expect(response.status).toBe(200);
+        expect(parse).toHaveBeenCalledTimes(2);
+        const sentTexts = parse.mock.calls.map((call) => call[0].messages[0].content);
+        expect(sentTexts[0]).toContain("This is part 1 of 2");
+        expect(sentTexts[1]).toContain("This is part 2 of 2");
+    });
+
+    it("adds no part note when the diff fits in one request", async () => {
+        parse.mockResolvedValue({ parsed_output: FAKE_REVIEW, usage: { input_tokens: 0, output_tokens: 0 } });
+
+        await post({ diff: "diff --git a/a.ts b/a.ts\n+const x = 1;" });
+
+        expect(parse.mock.calls[0][0].messages[0].content).not.toContain("This is part");
+    });
+
     it("returns 502 when Claude cannot be reached", async()=>{
         vi.spyOn(console, "error").mockImplementation(()=>{});
         parse.mockRejectedValue(new Error("network down"));

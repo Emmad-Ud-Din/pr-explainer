@@ -50,7 +50,7 @@ export const reviewPullRequest = inngest.createFunction({
         const parts= await Promise.all(
             prepared.chunks.map((chunk,index)=>
             step.run(`review-part-${index + 1}`, async()=>{
-                const outcome=await reviewChunk(chunk);
+                const outcome=await reviewChunk(chunk, index+1, prepared.chunks.length);
                 //claude unreachable or bad answer: throw, so Inngest retries this chunk
                 if (!outcome.ok){
                     throw new Error(outcome.error);
