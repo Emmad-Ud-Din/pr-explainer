@@ -3,6 +3,8 @@ import { getPullRequestHeadSha, findReviewComment, fetchPullRequestDiff, postCom
 import { prepareDiff, reviewChunk } from "@/lib/review/review-diff";
 import { mergeReviews } from "@/lib/review/merge";
 import { formatReviewComment, reviewMarker } from "@/lib/review/format";
+import { reviewedRow, notReviewedRow, saveReview } from "@/lib/db/reviews";
+import type { NewReviewRow } from "@/lib/db/schema";
 
 //what the webhook sends in an event
 export type ReviewRequest = {
@@ -37,32 +39,39 @@ export const reviewPullRequest = inngest.createFunction({
             fetchPullRequestDiff(installationId, owner, repo, pullNumber),
         );
 
-       //splitting is quick and always gives the same result, so it does not need a step
+        //splitting is quick and always gives the same result, so it does not need a step
 
-       const prepared=prepareDiff(diff);
+        const prepared = prepareDiff(diff);
 
-       let reviewText:string;
-       if(!prepared.ok){
-        //too large, empty, or only generated files: explain instead of reviewing
-        reviewText= `## 🤖 PR Explainer review\n\nCould not review this pull request: ${prepared.error}`;
-       }else{
-        //one step per chunk, all run in parallel; a failed chunk is retried on its own
-        const parts= await Promise.all(
-            prepared.chunks.map((chunk,index)=>
-            step.run(`review-part-${index + 1}`, async()=>{
-                const outcome=await reviewChunk(chunk, index+1, prepared.chunks.length);
-                //claude unreachable or bad answer: throw, so Inngest retries this chunk
-                if (!outcome.ok){
-                    throw new Error(outcome.error);
-                }
-                return outcome;
-            }),
-        ),
-        );
-        const review = mergeReviews(parts.map((part)=>part.review));
-        const costUsd= parts.reduce((total,part)=>total+part.costUsd,0);
-        reviewText=formatReviewComment(review,prepared.skippedFiles, costUsd);
-       }
+        const commit = { owner, repo, pullNumber, headSha };
+
+        let reviewText: string;
+
+        let row: NewReviewRow;
+
+        if (!prepared.ok) {
+            //too large, empty, or only generated files: explain instead of reviewing
+            reviewText = `## 🤖 PR Explainer review\n\nCould not review this pull request: ${prepared.error}`;
+            row = notReviewedRow(commit, prepared.error);
+        } else {
+            //one step per chunk, all run in parallel; a failed chunk is retried on its own
+            const parts = await Promise.all(
+                prepared.chunks.map((chunk, index) =>
+                    step.run(`review-part-${index + 1}`, async () => {
+                        const outcome = await reviewChunk(chunk, index + 1, prepared.chunks.length);
+                        //claude unreachable or bad answer: throw, so Inngest retries this chunk
+                        if (!outcome.ok) {
+                            throw new Error(outcome.error);
+                        }
+                        return outcome;
+                    }),
+                ),
+            );
+            const review = mergeReviews(parts.map((part) => part.review));
+            const costUsd = parts.reduce((total, part) => total + part.costUsd, 0);
+            reviewText = formatReviewComment(review, prepared.skippedFiles, costUsd);
+            row = reviewedRow(commit, review, parts.length, costUsd);
+        }
 
         const comment = reviewText + "\n\n" + reviewMarker(headSha);
 
@@ -73,7 +82,8 @@ export const reviewPullRequest = inngest.createFunction({
                 await postComment(installationId, owner, repo, pullNumber, comment);
             }
         });
-
+        // Saved last, so a database problem never stops the comment from being posted
+        await step.run("save-review", () => saveReview(row));
         return existing ? "updated" : "posted";
     },
 );

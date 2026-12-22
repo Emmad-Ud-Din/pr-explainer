@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { InngestTestEngine } from "@inngest/test";
 
 // Fakes for everything the function calls (no real GitHub or Claude)
-const { getPullRequestHeadSha, findReviewComment, fetchPullRequestDiff, postComment, updateComment, reviewChunk } =
+const { getPullRequestHeadSha, findReviewComment, fetchPullRequestDiff, postComment, updateComment, reviewChunk, saveReview } =
     vi.hoisted(() => ({
         getPullRequestHeadSha: vi.fn(),
         findReviewComment: vi.fn(),
@@ -10,6 +10,7 @@ const { getPullRequestHeadSha, findReviewComment, fetchPullRequestDiff, postComm
         postComment: vi.fn(),
         updateComment: vi.fn(),
         reviewChunk: vi.fn(),
+        saveReview: vi.fn(),
     }));
 
 vi.mock("@/lib/github/app", () => ({
@@ -23,6 +24,12 @@ vi.mock("@/lib/github/app", () => ({
 vi.mock("@/lib/review/review-diff", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/review/review-diff")>()),
     reviewChunk,
+}));
+
+// Only the database write is faked; the real row builders run
+vi.mock("@/lib/db/reviews", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/db/reviews")>()),
+    saveReview,
 }));
 
 import { reviewPullRequest } from "./review-pull-request";
@@ -69,6 +76,48 @@ describe("reviewPullRequest (Inngest function)", () => {
         expect(commentText).toContain("Review cost: $0.029");
         expect(commentText).toContain("<!-- pr-explainer sha=abc1234 -->");
         expect(updateComment).not.toHaveBeenCalled();
+    });
+
+    it("saves the review after posting the comment", async () => {
+        reviewChunk.mockResolvedValue({
+            ok: true,
+            review: {
+                summary: "Adds a variable.",
+                risks: [
+                    { file: "a.js", line: 1, severity: "high", title: "A", explanation: "..." },
+                    { file: "a.js", line: 2, severity: "low", title: "B", explanation: "..." },
+                    { file: "a.js", line: 3, severity: "low", title: "C", explanation: "..." },
+                ],
+                questions: [],
+            },
+            costUsd: 0.0286,
+        });
+
+        await runFunction();
+
+        expect(saveReview).toHaveBeenCalledTimes(1);
+        expect(saveReview).toHaveBeenCalledWith({
+            owner: "Emmad-Ud-Din",
+            repo: "pr-explainer-playground",
+            pullNumber: 7,
+            headSha: "abc1234",
+            status: "reviewed",
+            parts: 1,
+            highRisks: 1,
+            mediumRisks: 0,
+            lowRisks: 2,
+            costUsd: 0.0286,
+        });
+        // The comment comes first, so a database problem cannot stop it
+        expect(postComment.mock.invocationCallOrder[0]).toBeLessThan(saveReview.mock.invocationCallOrder[0]);
+    });
+
+    it("saves nothing when the commit was already reviewed", async () => {
+        findReviewComment.mockResolvedValue({ id: 99, reviewedSha: "abc1234" });
+
+        await runFunction();
+
+        expect(saveReview).not.toHaveBeenCalled();
     });
 
     it("skips everything when the current commit was already reviewed", async () => {
@@ -118,6 +167,9 @@ describe("reviewPullRequest (Inngest function)", () => {
         expect(result).toBe("posted");
         expect(reviewChunk).not.toHaveBeenCalled();
         expect(postComment.mock.calls[0][4]).toContain("Could not review this pull request: This diff is too large");
+        expect(saveReview).toHaveBeenCalledWith(
+            expect.objectContaining({ status: "not_reviewed", error: expect.stringContaining("too large") }),
+        );
     });
 
     it("reviews each chunk separately and merges them into one comment", async () => {
@@ -141,5 +193,8 @@ describe("reviewPullRequest (Inngest function)", () => {
         expect(commentText).toContain("**Part 1:** First part.");
         expect(commentText).toContain("**Part 2:** Second part.");
         expect(commentText).toContain("Review cost: $0.030");
+        // The row records the number of parts and the total cost. (After parallel steps the
+        // test engine runs the later steps twice, so we check the call rather than the count.)
+        expect(saveReview).toHaveBeenLastCalledWith(expect.objectContaining({ parts: 2, costUsd: 0.03 }));
     });
 });
