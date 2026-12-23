@@ -144,7 +144,7 @@ const REF_EXTS = ['', '.html', '.txt', '.json'];
 //   summary_length  all cases:   the summary has 2-4 sentences, as the system prompt asks (code)
 //
 // Run with tsx so the app's TypeScript (and its "@/..." imports) load:
-//   node --import tsx evals/pr-review/run-eval.mjs --flow .claude/hillclimb/pr-review --variant baseline --model claude-opus-5-5 --reps 2
+//   npm run eval -- --reps 2        (reads ANTHROPIC_API_KEY from .env.local)
 
 import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
