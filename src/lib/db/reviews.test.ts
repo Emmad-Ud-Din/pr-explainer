@@ -1,14 +1,19 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // A fake database client that records what is inserted
-const { insert, values } = vi.hoisted(() => {
+const { insert, values, select, from, orderBy, limit } = vi.hoisted(() => {
     const values = vi.fn();
     const insert = vi.fn(() => ({ values }));
-    return { insert, values };
+    // select().from(table).orderBy(...).limit(n) returns the rows
+    const limit = vi.fn(async () => [{ id: 1 }]);
+    const orderBy = vi.fn(() => ({ limit }));
+    const from = vi.fn(() => ({ orderBy }));
+    const select = vi.fn(() => ({ from }));
+    return { insert, values, select, from, orderBy, limit };
 });
-vi.mock("./index", () => ({ getDb: () => ({ insert }) }));
+vi.mock("./index", () => ({ getDb: () => ({ insert, select }) }));
 
-import { reviewedRow, notReviewedRow, saveReview } from "./reviews";
+import { reviewedRow, notReviewedRow, saveReview, getRecentReviews } from "./reviews";
 import { reviews } from "./schema";
 import type { Review } from "@/lib/review/schema";
 
@@ -66,5 +71,22 @@ describe("saveReview", () => {
 
         expect(insert).toHaveBeenCalledWith(reviews);
         expect(values).toHaveBeenCalledWith(row);
+    });
+});
+
+describe("getRecentReviews", () => {
+    it("reads the reviews table, newest first, up to the limit", async () => {
+        const rows = await getRecentReviews(50);
+
+        expect(from).toHaveBeenCalledWith(reviews);
+        expect(orderBy).toHaveBeenCalledTimes(1);
+        expect(limit).toHaveBeenCalledWith(50);
+        expect(rows).toEqual([{ id: 1 }]);
+    });
+
+    it("reads at most 500 reviews by default", async () => {
+        await getRecentReviews();
+
+        expect(limit).toHaveBeenCalledWith(500);
     });
 });
