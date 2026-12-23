@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate"
+    "db:migrate": "drizzle-kit migrate",
+    "eval": "node --import tsx evals/pr-review/run-eval.mjs --flow .claude/hillclimb/pr-review --variant baseline --model claude-opus-5-5"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
@@ -34,6 +35,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.23.16",
     "typescript": "^5",
     "vitest": "^5.1.2"
   },

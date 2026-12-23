@@ -30,7 +30,10 @@ type Failure = { ok: false; status: number; error: string };
 
 export type PreparedDiff = { ok: true; chunks: string[]; skippedFiles: string[] } | Failure;
 
-export type ChunkOutcome = { ok: true; review: Review; costUsd: number } | Failure;
+// model, usage and stopReason are recorded so evals can check which model answered and what it cost
+export type ChunkOutcome =
+    | { ok: true; review: Review; costUsd: number; model: string; usage: Anthropic.Usage; stopReason: string | null }
+    | Failure;
 
 export type ReviewOutcome = { ok: true; review: Review; costUsd: number; skippedFiles: string[] } | Failure;
 
@@ -123,7 +126,7 @@ export async function reviewChunk(chunk: string, part=1, totalParts=1): Promise<
         `Review used ${response.usage.input_tokens} input + ${response.usage.output_tokens} output tokens (${formatUsd(costUsd)})`,
     );
 
-    return { ok: true, review, costUsd };
+    return { ok: true, review, costUsd, model: response.model, usage: response.usage, stopReason: response.stop_reason };
 }
 
 // Prepares a diff, reviews every chunk and merges the results (used by the website)

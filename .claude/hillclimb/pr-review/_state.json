@@ -1,0 +1,23 @@
+{
+  "metrics": [
+    { "id": "bug_found", "label": "Bug found", "kind": "binary" },
+    { "id": "no_false_alarm", "label": "No false alarm", "kind": "binary" },
+    { "id": "summary_ok", "label": "Summary OK", "kind": "binary" },
+    { "id": "summary_length", "label": "Summary 2-4", "kind": "binary" }
+  ],
+  "perf_fields": [
+    { "id": "cost_usd", "label": "Cost", "unit": "$" },
+    { "id": "latency_s", "label": "Time", "unit": "s" },
+    { "id": "risks_total", "label": "Risks" },
+    { "id": "risks_high", "label": "High risks" }
+  ],
+  "variants": [{ "id": "baseline", "label": "Opus 5.5 (as shipped)" }],
+  "harness_paths": [
+    "evals/pr-review/cases.json",
+    "src/lib/review/review-diff.ts",
+    "src/lib/review/merge.ts",
+    "src/lib/review/schema.ts",
+    "src/lib/review/chunk.ts",
+    "src/lib/diff-filter.ts"
+  ]
+}
