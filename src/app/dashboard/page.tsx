@@ -1,9 +1,12 @@
 import { Suspense } from "react";
-import { connection } from "next/server"
+import { connection } from "next/server";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import Link from "next/link";
 import { getRecentReviews } from "@/lib/db/reviews";
 import { summarize, reviewsPerDay } from "@/lib/dashboard/stats";
 import { formatUsd } from "@/lib/review/cost";
+import { isValidSessionToken, SESSION_COOKIE } from "@/lib/dashboard/auth";
 
 const TIME_ZONE = "Asia/Karachi";
 const DAYS = 14;
@@ -24,6 +27,11 @@ export default function DashboardPage() {
 async function DashboardData() {
     //read database on every visit, not once when the site is built
     await connection();
+    //only someone who logged in with the dashboard password gets past this point
+    const token = (await cookies()).get(SESSION_COOKIE)?.value;
+    if (!isValidSessionToken(token, new Date(), process.env.DASHBOARD_PASSWORD ?? "")) {
+        redirect("/dashboard/login");
+    }
     const rows = await getRecentReviews();
     const summary = summarize(rows);
     const days = reviewsPerDay(rows, DAYS, new Date(), TIME_ZONE);
