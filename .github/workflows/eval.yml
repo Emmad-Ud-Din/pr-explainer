@@ -1,0 +1,52 @@
+name: Eval
+
+# Runs the review-quality eval on GitHub's servers. It only runs when you click
+# "Run workflow" on the Actions tab, because every run costs API money.
+on:
+  workflow_dispatch:
+    inputs:
+      cases:
+        description: "Case ids to run, comma-separated (empty = all 23)"
+        required: false
+        default: ""
+      reps:
+        description: "Runs per case"
+        required: true
+        default: "1"
+      approve_harness:
+        description: "Approve the current runner, cases and review code (tick on the first run, or after they change)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Run the eval
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          EVAL_ONLY: ${{ inputs.cases }}
+          REPS: ${{ inputs.reps }}
+          APPROVE: ${{ inputs.approve_harness && '--approve-harness' || '' }}
+        run: >
+          node --import tsx evals/pr-review/run-eval.mjs
+          --flow .claude/hillclimb/pr-review --variant baseline --model claude-opus-5-5
+          --reps "$REPS" $APPROVE
+      # Saved even when the eval fails, so errors.jsonl can be read
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-results
+          path: .claude/hillclimb/pr-review/
+          include-hidden-files: true
+          if-no-files-found: warn
