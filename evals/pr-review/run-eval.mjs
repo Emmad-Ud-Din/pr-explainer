@@ -29,7 +29,7 @@
 import { createHash } from 'node:crypto';
 import { closeSync, constants as FS, existsSync, fstatSync, ftruncateSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, writeFileSync, writeSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 // Every output write refuses symlinks: the flow dir is model-influenced, and a
 // prompt-injected round can plant `results.jsonl -> ~/.bashrc` where the next
@@ -150,9 +150,10 @@ import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { z } from 'zod';
 
+// import() needs a file:// URL: a plain C:\ path fails on Windows
 const HERE = dirname(fileURLToPath(import.meta.url));
-const { prepareDiff, reviewChunk } = await import(join(HERE, '../../src/lib/review/review-diff.ts'));
-const { mergeReviews } = await import(join(HERE, '../../src/lib/review/merge.ts'));
+const { prepareDiff, reviewChunk } = await import(pathToFileURL(join(HERE, '../../src/lib/review/review-diff.ts')).href);
+const { mergeReviews } = await import(pathToFileURL(join(HERE, '../../src/lib/review/merge.ts')).href);
 
 const JUDGE_MODEL = 'claude-haiku-5-5';
 const judge = new Anthropic();
