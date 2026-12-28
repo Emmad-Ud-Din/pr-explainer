@@ -1,17 +1,56 @@
 {
   "metrics": [
-    { "id": "bug_found", "label": "Bug found", "kind": "binary" },
-    { "id": "no_false_alarm", "label": "No false alarm", "kind": "binary" },
-    { "id": "summary_ok", "label": "Summary OK", "kind": "binary" },
-    { "id": "summary_length", "label": "Summary 2-4", "kind": "binary" }
+    {
+      "id": "bug_found",
+      "label": "Bug found",
+      "kind": "binary"
+    },
+    {
+      "id": "no_false_alarm",
+      "label": "No false alarm",
+      "kind": "binary"
+    },
+    {
+      "id": "summary_ok",
+      "label": "Summary OK",
+      "kind": "binary"
+    },
+    {
+      "id": "summary_length",
+      "label": "Summary 2-4",
+      "kind": "binary"
+    }
   ],
   "perf_fields": [
-    { "id": "cost_usd", "label": "Cost", "unit": "$" },
-    { "id": "latency_s", "label": "Time", "unit": "s" },
-    { "id": "risks_total", "label": "Risks" },
-    { "id": "risks_high", "label": "High risks" }
+    {
+      "id": "cost_usd",
+      "label": "Cost",
+      "unit": "$"
+    },
+    {
+      "id": "latency_s",
+      "label": "Time",
+      "unit": "s"
+    },
+    {
+      "id": "risks_total",
+      "label": "Risks"
+    },
+    {
+      "id": "risks_high",
+      "label": "High risks"
+    }
   ],
-  "variants": [{ "id": "baseline", "label": "Opus 5.5 (as shipped)" }],
+  "variants": [
+    {
+      "id": "baseline",
+      "label": "Opus 5.5 (as shipped)"
+    },
+    {
+      "id": "v1",
+      "label": "Summary instructions in prompt"
+    }
+  ],
   "harness_paths": [
     "evals/pr-review/cases.json",
     "src/lib/review/review-diff.ts",

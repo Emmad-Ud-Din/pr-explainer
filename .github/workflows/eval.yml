@@ -5,6 +5,11 @@ name: Eval
 on:
   workflow_dispatch:
     inputs:
+      variant:
+        description: "Name to save this run under (baseline = the prompt as shipped, v1, v2... = changed versions)"
+        type: choice
+        options: [baseline, v1, v2, v3]
+        default: baseline
       cases:
         description: "Case ids to run, comma-separated (empty = all 23)"
         required: false
@@ -37,10 +42,11 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           EVAL_ONLY: ${{ inputs.cases }}
           REPS: ${{ inputs.reps }}
+          VARIANT: ${{ inputs.variant }}
           APPROVE: ${{ inputs.approve_harness && '--approve-harness' || '' }}
         run: >
           node --import tsx evals/pr-review/run-eval.mjs
-          --flow .claude/hillclimb/pr-review --variant baseline --model claude-opus-5-5
+          --flow .claude/hillclimb/pr-review --variant "$VARIANT" --model claude-opus-5-5
           --reps "$REPS" $APPROVE
       # Saved even when the eval fails, so errors.jsonl can be read
       - uses: actions/upload-artifact@v4
