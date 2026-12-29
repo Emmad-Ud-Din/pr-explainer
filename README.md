@@ -149,7 +149,7 @@ To turn the private key into one line in PowerShell:
 
 ## Testing
 
-139 automated tests run in CI on every push and pull request, together with lint, type check and
+140 automated tests run in CI on every push and pull request, together with lint, type check and
 build. Claude, GitHub, Inngest, the database and Redis are replaced with fakes, so the tests are
 fast, free and need no network. They cover webhook signature checks, file filtering and diff
 splitting, chunking and merging, the comment format, the background job's steps and retries,

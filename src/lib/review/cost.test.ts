@@ -33,6 +33,10 @@ describe("formatUsd", () => {
         expect(formatUsd(0.0004)).toBe("<$0.001");
     });
 
+    it("shows zero as $0.000, not as a tiny amount", () => {
+        expect(formatUsd(0)).toBe("$0.000");
+    });
+
     it("shows exactly $0.001 as $0.001, not as less than it", () => {
         expect(formatUsd(0.001)).toBe("$0.001");
     });

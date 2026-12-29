@@ -18,7 +18,7 @@ export function reviewCostUsd(usage:TokenUsage):number{
 
 //shows a cost the way people read money: "$0.029", or "<$0.001" for tiny amounts
 export function formatUsd(amount:number):string{
-    if(amount<0.001){
+    if(amount > 0 && amount < 0.001){
         return "<$0.001";
     }
     return `$${amount.toFixed(3)}`;
