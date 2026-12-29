@@ -1,6 +1,9 @@
 import {describe, it , expect, vi, beforeEach} from "vitest";
 
-const {parse}= vi.hoisted(()=>({parse: vi.fn()}));
+const {parse, allowReview}= vi.hoisted(()=>({parse: vi.fn(), allowReview: vi.fn()}));
+
+// The real rate limiter needs Redis; here we decide what it answers
+vi.mock("@/lib/rate-limit", ()=>({ allowReview }));
 
 vi.mock("@anthropic-ai/sdk",()=>({
     default:class{
@@ -10,11 +13,11 @@ vi.mock("@anthropic-ai/sdk",()=>({
 
 import {POST} from "./route";
 
-function post(body:unknown){
+function post(body:unknown, extraHeaders: Record<string, string> = {}){
     return POST(
         new Request("https://localhost/api/review", {
             method: "POST",
-            headers: {"Content-Type":"application/json"},
+            headers: {"Content-Type":"application/json", ...extraHeaders},
             body: typeof body === "string"? body :JSON.stringify(body),
 
         }),
@@ -25,6 +28,8 @@ const FAKE_REVIEW = {summary: "Looks fine.",risks:[],questions:[] };
 
 beforeEach(()=>{
     parse.mockReset();
+    allowReview.mockReset();
+    allowReview.mockResolvedValue(true);
 });
 
 describe("POST /api/review", ()=>{
@@ -126,3 +131,53 @@ describe("POST /api/review", ()=>{
         expect(response.status).toBe(502);
     });
 })
+
+describe("POST /api/review rate limiting", ()=>{
+    it("returns 429 and does not call Claude when the visitor is over the limit", async()=>{
+        allowReview.mockResolvedValue(false);
+
+        const response = await post({diff: "+const x = 1;"});
+
+        expect(response.status).toBe(429);
+        expect((await response.json()).error).toContain("Too many reviews");
+        expect(parse).not.toHaveBeenCalled();
+    });
+
+    it("returns 503 and does not call Claude when the rate limiter fails", async()=>{
+        vi.spyOn(console, "error").mockImplementation(()=>{});
+        allowReview.mockRejectedValue(new Error("Redis is down"));
+
+        const response = await post({diff: "+const x = 1;"});
+
+        expect(response.status).toBe(503);
+        expect(parse).not.toHaveBeenCalled();
+    });
+
+    it("does not count a request that is not valid JSON", async()=>{
+        await post("{not json");
+
+        expect(allowReview).not.toHaveBeenCalled();
+    });
+
+    it("does not count a request without a diff string", async()=>{
+        await post({diff: 42});
+
+        expect(allowReview).not.toHaveBeenCalled();
+    });
+
+    it("identifies the visitor by the first address in x-forwarded-for", async()=>{
+        parse.mockResolvedValue({parsed_output: FAKE_REVIEW, usage:{}});
+
+        await post({diff: "+const x = 1;"}, {"x-forwarded-for": "203.0.113.7, 10.0.0.1, 10.0.0.2"});
+
+        expect(allowReview).toHaveBeenCalledWith("203.0.113.7");
+    });
+
+    it("uses one shared id when the header is missing", async()=>{
+        parse.mockResolvedValue({parsed_output: FAKE_REVIEW, usage:{}});
+
+        await post({diff: "+const x = 1;"});
+
+        expect(allowReview).toHaveBeenCalledWith("unknown");
+    });
+});
